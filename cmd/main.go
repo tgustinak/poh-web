@@ -75,6 +75,8 @@ func main() {
 		LogsHandler:       admin.NewLogsHandler(logs),
 		ConcertsHandler:   admin.NewConcertsHandler(queries),
 		VideosHandler:     admin.NewVideosHandler(queries),
+		SongsHandler:      admin.NewSongsHandler(queries),
+		PlaylistsHandler:  admin.NewPlaylistsHandler(queries),
 		GalleryHandler:    admin.NewGalleryHandler(queries, cfg.UploadDir),
 		MusicHandler:      admin.NewMusicHandler(queries, cfg.UploadDir),
 		AboutHandler:      admin.NewAboutHandler(queries),

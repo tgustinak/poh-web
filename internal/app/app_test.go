@@ -75,6 +75,8 @@ func testServer(t *testing.T) (*httptest.Server, *logbuffer.Buffer, string) {
 		LogsHandler:       admin.NewLogsHandler(logs),
 		ConcertsHandler:   admin.NewConcertsHandler(queries),
 		VideosHandler:     admin.NewVideosHandler(queries),
+		SongsHandler:      admin.NewSongsHandler(queries),
+		PlaylistsHandler:  admin.NewPlaylistsHandler(queries),
 		GalleryHandler:    admin.NewGalleryHandler(queries, uploadDir),
 		MusicHandler:      admin.NewMusicHandler(queries, uploadDir),
 		AboutHandler:      admin.NewAboutHandler(queries),

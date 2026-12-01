@@ -1,0 +1,323 @@
+package templates
+
+import (
+	"strconv"
+
+	"github.com/tgustinak/poh-web/internal/db"
+	"github.com/tgustinak/poh-web/internal/playlists"
+	"github.com/tgustinak/poh-web/internal/scripts"
+	"github.com/tgustinak/poh-web/internal/videos"
+)
+
+// PlaylistWorkspace is everything the editor workspace shows: the
+// playlist with its songs and the library songs not in it yet.
+type PlaylistWorkspace struct {
+	Playlist    playlists.Playlist
+	Available   []db.Song
+	LibrarySize int
+}
+
+templ AdminPlaylists(rows []db.ListPlaylistSummariesRow, csrf string) {
+	@AdminLayout("Playlisty", "playlists", csrf) {
+		@AdminPageHeader("Playlisty", "Playlisty na koncerty, vytlačiteľné ako PDF")
+		<div class="admin-card">
+			<h2 class="text-xl font-bold text-white">Nový playlist</h2>
+			<form id="playlist-create-form" method="POST" action="/admin/playlists" hx-post="/admin/playlists" hx-swap="none" class="mt-5 grid gap-4 sm:grid-cols-2">
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<div>
+					<label class="admin-label" for="playlist-name">Názov</label>
+					<input id="playlist-name" name="name" type="text" required maxlength="120" placeholder="Koncert Trenčín" class="admin-input"/>
+				</div>
+				<div>
+					<label class="admin-label" for="playlist-gap">Pauza medzi skladbami (s)</label>
+					<input id="playlist-gap" name="gap_seconds" type="number" min="0" max="600" step="1" value="0" class="admin-input"/>
+				</div>
+				<div class="sm:col-span-2">
+					<label class="admin-label" for="playlist-description">Popis</label>
+					<textarea id="playlist-description" name="description" rows="2" maxlength="600" placeholder="Miesto, dátum, poznámka…" class="admin-input"></textarea>
+				</div>
+				<div class="sm:col-span-2">
+					<button type="submit" class="admin-btn">Vytvoriť a vybrať skladby</button>
+				</div>
+			</form>
+		</div>
+		<div class="admin-card mt-6">
+			if len(rows) == 0 {
+				<p class="text-sm text-white/50">Zatiaľ žiadne playlisty. Vytvor prvý cez formulár vyššie.</p>
+			} else {
+				<div class="overflow-x-auto">
+					<table class="w-full text-sm">
+						<thead>
+							<tr class="text-left text-xs uppercase tracking-wider text-white/40">
+								<th class="pb-3 pr-4 font-semibold">Názov</th>
+								<th class="pb-3 pr-4 font-semibold">Skladby</th>
+								<th class="pb-3 pr-4 font-semibold">Dĺžka</th>
+								<th class="pb-3 pr-4 font-semibold">Zmenené</th>
+								<th class="pb-3 font-semibold text-right">Akcie</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, p := range rows {
+								@AdminPlaylistRow(p)
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</div>
+	}
+}
+
+templ AdminPlaylistRow(p db.ListPlaylistSummariesRow) {
+	<tr class="border-t border-white/10">
+		<td class="py-3 pr-4">
+			<a href={ templ.SafeURL(playlistURL(p.ID, "")) } class="block font-semibold text-white hover:text-brand-400">{ p.Name }</a>
+			if p.Description != "" {
+				<span class="block max-w-xs truncate text-xs text-white/40">{ p.Description }</span>
+			}
+		</td>
+		<td class="py-3 pr-4 text-white/70 whitespace-nowrap">{ playlists.SongsLabel(int(p.SongCount)) }</td>
+		<td class="py-3 pr-4 text-white/70 whitespace-nowrap">{ playlists.FormatTotal(playlists.TotalSeconds(p.SongsSeconds, int(p.SongCount), p.GapSeconds)) }</td>
+		<td class="py-3 pr-4 text-white/70 whitespace-nowrap">{ videos.ShortDate(p.UpdatedAt.Format(videos.DateLayout)) }</td>
+		<td class="py-3">
+			<div class="flex justify-end gap-2">
+				<a class="admin-btn-row" href={ templ.SafeURL(playlistURL(p.ID, "")) }>Upraviť</a>
+				<a class="admin-btn-row" href={ templ.SafeURL(playlistURL(p.ID, "/pdf")) } target="_blank" rel="noopener">PDF</a>
+				<button type="button" class="admin-btn-row-danger cursor-pointer" hx-delete={ playlistURL(p.ID, "") } hx-target="closest tr" hx-swap="delete" hx-confirm="Naozaj zmazať playlist? Skladby ostanú v zozname skladieb.">Zmazať</button>
+			</div>
+		</td>
+	</tr>
+}
+
+templ AdminPlaylistEdit(p db.Playlist, ws PlaylistWorkspace, csrf string) {
+	@AdminLayout("Playlist – "+p.Name, "playlists", csrf) {
+		<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+			<a href="/admin/playlists" class="text-sm font-semibold text-white/60 hover:text-brand-400">← Všetky playlisty</a>
+			<a href={ templ.SafeURL(playlistURL(p.ID, "/pdf")) } target="_blank" rel="noopener" class="admin-btn">Zobraziť PDF na tlač</a>
+		</div>
+		@AdminPageHeader(p.Name, "Skladby, poradie a extra skladby pod čiarou")
+		<div class="admin-card">
+			<form id="playlist-details-form" hx-put={ playlistURL(p.ID, "") } hx-target="#playlist-workspace" hx-swap="innerHTML" class="grid gap-4 sm:grid-cols-2">
+				<div>
+					<label class="admin-label" for="edit-playlist-name">Názov</label>
+					<input id="edit-playlist-name" name="name" type="text" required maxlength="120" value={ p.Name } class="admin-input"/>
+				</div>
+				<div>
+					<label class="admin-label" for="edit-playlist-gap">Pauza medzi skladbami (s)</label>
+					<input id="edit-playlist-gap" name="gap_seconds" type="number" min="0" max="600" step="1" value={ strconv.FormatInt(p.GapSeconds, 10) } class="admin-input"/>
+				</div>
+				<div class="sm:col-span-2">
+					<label class="admin-label" for="edit-playlist-description">Popis</label>
+					<textarea id="edit-playlist-description" name="description" rows="2" maxlength="600" class="admin-input">{ p.Description }</textarea>
+				</div>
+				<div class="sm:col-span-2">
+					<button type="submit" class="admin-btn-row cursor-pointer">Uložiť detaily</button>
+				</div>
+			</form>
+		</div>
+		<div id="playlist-workspace" class="mt-6" data-reorder-url={ playlistURL(p.ID, "/reorder") }>
+			@AdminPlaylistWorkspace(ws)
+		</div>
+		@scripts.Defer("playlist-editor", AdminPlaylistScripts())
+	}
+}
+
+// AdminPlaylistWorkspace is swapped as a whole after every change, so
+// the totals, numbering and the song picker always match.
+templ AdminPlaylistWorkspace(ws PlaylistWorkspace) {
+	{{ p := ws.Playlist }}
+	{{ d := p.ExpectedDuration() }}
+	<div class="grid gap-4 sm:grid-cols-3">
+		<div class="admin-card">
+			<p class="text-xs font-semibold uppercase tracking-wider text-white/40">Skladby</p>
+			<p class="mt-1 text-2xl font-bold text-white">{ strconv.Itoa(p.SongCount()) }</p>
+			<p class="mt-1 text-xs text-white/50">{ strconv.Itoa(len(p.Main)) } v sete + { strconv.Itoa(len(p.Extra)) } extra</p>
+		</div>
+		<div class="admin-card">
+			<p class="text-xs font-semibold uppercase tracking-wider text-white/40">Celková dĺžka</p>
+			<p class="mt-1 text-2xl font-bold text-brand-400">{ playlists.FormatTotal(d.Total) }</p>
+			if p.GapSeconds > 0 && p.SongCount() > 1 {
+				<p class="mt-1 text-xs text-white/50">vrátane { strconv.FormatInt(p.GapSeconds, 10) } s pauzy medzi skladbami</p>
+			} else {
+				<p class="mt-1 text-xs text-white/50">súčet dĺžok skladieb</p>
+			}
+		</div>
+		<div class="admin-card">
+			<p class="text-xs font-semibold uppercase tracking-wider text-white/40">Set / extra</p>
+			<p class="mt-1 text-2xl font-bold text-white">{ playlists.FormatTotal(d.Main) } / { playlists.FormatTotal(d.Extra) }</p>
+			<p class="mt-1 text-xs text-white/50">bez pauz</p>
+		</div>
+	</div>
+	<div class="admin-card mt-6">
+		<h2 class="text-xl font-bold text-white">Playlist</h2>
+		<p class="mt-1 text-xs text-white/40">Poradie zmeníš potiahnutím riadku.</p>
+		if p.SongCount() == 0 {
+			<p class="mt-4 text-sm text-white/50">Playlist je prázdny. Pridaj skladby zo zoznamu nižšie.</p>
+		}
+		<ul data-group="main" class="mt-4">
+			for i, e := range p.Main {
+				@playlistItemRow(p.ID, e, i+1, false)
+			}
+		</ul>
+		<div class="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+			<span class="h-px flex-1 bg-white/20"></span>
+			<span>extra skladby</span>
+			<span class="h-px flex-1 bg-white/20"></span>
+		</div>
+		<ul data-group="extra" class="min-h-4">
+			for i, e := range p.Extra {
+				@playlistItemRow(p.ID, e, len(p.Main)+i+1, true)
+			}
+		</ul>
+	</div>
+	<div class="admin-card mt-6">
+		<h2 class="text-xl font-bold text-white">Pridať skladby</h2>
+		if ws.LibrarySize == 0 {
+			<p class="mt-3 text-sm text-white/50">
+				Zoznam skladieb je prázdny. <a href="/admin/songs" class="font-semibold text-brand-400 hover:underline">Pridaj skladby</a>.
+			</p>
+		} else if len(ws.Available) == 0 {
+			<p class="mt-3 text-sm text-white/50">Všetky skladby zo zoznamu sú už v playliste.</p>
+		} else {
+			<input type="search" data-song-filter placeholder="Hľadať skladbu…" aria-label="Hľadať skladbu" class="admin-input mt-4"/>
+			<ul class="mt-3">
+				for _, s := range ws.Available {
+					<li data-song-title={ s.Title } class="flex items-center gap-3 border-t border-white/10 py-2">
+						<span class="flex-1 min-w-0 truncate text-white">{ s.Title }</span>
+						<span class="text-sm text-white/50 whitespace-nowrap">{ playlists.FormatDuration(s.DurationSeconds) }</span>
+						<button type="button" class="admin-btn-row cursor-pointer" hx-post={ playlistURL(p.ID, "/items") } hx-vals={ templ.JSONString(map[string]string{"song_id": strconv.FormatInt(s.ID, 10)}) } hx-target="#playlist-workspace" hx-swap="innerHTML">+ Do setu</button>
+						<button type="button" class="admin-btn-row cursor-pointer" hx-post={ playlistURL(p.ID, "/items") } hx-vals={ templ.JSONString(map[string]string{"song_id": strconv.FormatInt(s.ID, 10), "extra": "1"}) } hx-target="#playlist-workspace" hx-swap="innerHTML">+ Extra</button>
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+templ playlistItemRow(playlistID int64, e playlists.Entry, number int, extra bool) {
+	<li data-id={ strconv.FormatInt(e.ItemID, 10) } draggable="true" class="flex cursor-grab items-center gap-3 border-t border-white/10 py-2">
+		<span class="inline-flex h-7 w-7 shrink-0 select-none items-center justify-center rounded border border-white/15 text-white/40" title="Potiahni pre zmenu poradia" aria-hidden="true">⋮⋮</span>
+		<span class="w-7 shrink-0 text-right text-white/40">{ strconv.Itoa(number) }.</span>
+		<span class="flex-1 min-w-0 truncate font-semibold text-white">{ e.Title }</span>
+		<span class="text-sm text-white/50 whitespace-nowrap">{ playlists.FormatDuration(e.DurationSeconds) }</span>
+		if extra {
+			<button type="button" class="admin-btn-row cursor-pointer" hx-put={ playlistURL(playlistID, "/items/"+strconv.FormatInt(e.ItemID, 10)) } hx-vals={ templ.JSONString(map[string]string{"extra": "0"}) } hx-target="#playlist-workspace" hx-swap="innerHTML">↑ Do setu</button>
+		} else {
+			<button type="button" class="admin-btn-row cursor-pointer" hx-put={ playlistURL(playlistID, "/items/"+strconv.FormatInt(e.ItemID, 10)) } hx-vals={ templ.JSONString(map[string]string{"extra": "1"}) } hx-target="#playlist-workspace" hx-swap="innerHTML">↓ Extra</button>
+		}
+		<button type="button" class="admin-btn-row-danger cursor-pointer" hx-delete={ playlistURL(playlistID, "/items/"+strconv.FormatInt(e.ItemID, 10)) } hx-target="#playlist-workspace" hx-swap="innerHTML">Odobrať</button>
+	</li>
+}
+
+// AdminPlaylistScripts adds drag & drop reordering inside the main set
+// and inside the extras (use the buttons to move a song over the line),
+// and the song picker filter. Both listen on the persistent workspace
+// element, so they keep working after its content is swapped.
+templ AdminPlaylistScripts() {
+	<script>
+		(function playlistEditorInit() {
+			const ws = document.getElementById('playlist-workspace');
+			if (!ws) {
+				return;
+			}
+			function csrfToken() {
+				const m = document.querySelector('meta[name="csrf-token"]');
+				return m ? m.content : '';
+			}
+			let dragRow = null;
+			let saveTimer = null;
+			function save(list) {
+				clearTimeout(saveTimer);
+				saveTimer = setTimeout(() => {
+					const params = new URLSearchParams();
+					params.append('group', list.dataset.group);
+					list.querySelectorAll('li[data-id]').forEach(li => params.append('id', li.dataset.id));
+					fetch(ws.dataset.reorderUrl, {
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/x-www-form-urlencoded',
+							'X-CSRF-Token': csrfToken(),
+							'HX-Request': 'true',
+						},
+						body: params.toString(),
+					}).then(async (resp) => {
+						const html = await resp.text();
+						if (resp.ok && html.includes('data-group')) {
+							ws.innerHTML = html;
+							if (window.htmx) {
+								window.htmx.process(ws);
+							}
+						}
+						const trigger = resp.headers.get('HX-Trigger');
+						if (trigger) {
+							try {
+								const msg = JSON.parse(trigger).showToast;
+								if (msg && window.adminToast) {
+									window.adminToast(msg);
+								}
+							} catch (e) {}
+						}
+					}).catch(() => {
+						if (window.adminToast) {
+							window.adminToast('Poradie sa nepodarilo uložiť.');
+						}
+					});
+				}, 400);
+			}
+			function finish() {
+				if (!dragRow) {
+					return;
+				}
+				const list = dragRow.parentNode;
+				dragRow.style.opacity = '';
+				dragRow = null;
+				save(list);
+			}
+			ws.addEventListener('dragstart', (e) => {
+				const li = e.target.closest('li[data-id]');
+				if (!li || !li.parentNode.dataset.group) {
+					return;
+				}
+				dragRow = li;
+				li.style.opacity = '0.4';
+				e.dataTransfer.effectAllowed = 'move';
+				try {
+					e.dataTransfer.setData('text/plain', li.dataset.id);
+				} catch (err) {}
+			});
+			ws.addEventListener('dragover', (e) => {
+				if (!dragRow) {
+					return;
+				}
+				e.preventDefault();
+				const over = e.target.closest('li[data-id]');
+				if (!over || over === dragRow || over.parentNode !== dragRow.parentNode) {
+					return;
+				}
+				const rect = over.getBoundingClientRect();
+				const after = (e.clientY - rect.top) > rect.height / 2;
+				over.parentNode.insertBefore(dragRow, after ? over.nextSibling : over);
+			});
+			ws.addEventListener('drop', (e) => {
+				if (dragRow) {
+					e.preventDefault();
+					finish();
+				}
+			});
+			ws.addEventListener('dragend', finish);
+			ws.addEventListener('input', (e) => {
+				if (!e.target.matches('[data-song-filter]')) {
+					return;
+				}
+				const q = e.target.value.trim().toLowerCase();
+				ws.querySelectorAll('li[data-song-title]').forEach(li => {
+					li.classList.toggle('hidden', q !== '' && !li.dataset.songTitle.toLowerCase().includes(q));
+				});
+			});
+		})();
+	</script>
+}
+
+func playlistURL(id int64, suffix string) string {
+	return "/admin/playlists/" + strconv.FormatInt(id, 10) + suffix
+}
