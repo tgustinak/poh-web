@@ -33,6 +33,8 @@ type Deps struct {
 	LogsHandler       *admin.LogsHandler
 	ConcertsHandler   *admin.ConcertsHandler
 	VideosHandler     *admin.VideosHandler
+	SongsHandler      *admin.SongsHandler
+	PlaylistsHandler  *admin.PlaylistsHandler
 	GalleryHandler    *admin.GalleryHandler
 	MusicHandler      *admin.MusicHandler
 	AboutHandler      *admin.AboutHandler
@@ -262,6 +264,34 @@ func NewMux(deps Deps) http.Handler {
 	mux.HandleFunc("GET /admin/videos/{id}/edit", protected(deps.Auth, deps.VideosHandler.EditForm))
 	mux.HandleFunc("PUT /admin/videos/{id}", protected(deps.Auth, deps.VideosHandler.Update))
 	mux.HandleFunc("DELETE /admin/videos/{id}", protected(deps.Auth, deps.VideosHandler.Delete))
+
+	mux.HandleFunc("GET /admin/songs", protected(deps.Auth, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+
+		deps.SongsHandler.ListPage(w, r)
+	}))
+
+	mux.HandleFunc("POST /admin/songs", protected(deps.Auth, deps.SongsHandler.Create))
+	mux.HandleFunc("GET /admin/songs/{id}", protected(deps.Auth, deps.SongsHandler.Row))
+	mux.HandleFunc("GET /admin/songs/{id}/edit", protected(deps.Auth, deps.SongsHandler.EditForm))
+	mux.HandleFunc("PUT /admin/songs/{id}", protected(deps.Auth, deps.SongsHandler.Update))
+	mux.HandleFunc("DELETE /admin/songs/{id}", protected(deps.Auth, deps.SongsHandler.Delete))
+
+	mux.HandleFunc("GET /admin/playlists", protected(deps.Auth, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+
+		deps.PlaylistsHandler.ListPage(w, r)
+	}))
+
+	mux.HandleFunc("POST /admin/playlists", protected(deps.Auth, deps.PlaylistsHandler.Create))
+	mux.HandleFunc("GET /admin/playlists/{id}", protected(deps.Auth, deps.PlaylistsHandler.EditPage))
+	mux.HandleFunc("PUT /admin/playlists/{id}", protected(deps.Auth, deps.PlaylistsHandler.Update))
+	mux.HandleFunc("DELETE /admin/playlists/{id}", protected(deps.Auth, deps.PlaylistsHandler.Delete))
+	mux.HandleFunc("GET /admin/playlists/{id}/pdf", protected(deps.Auth, deps.PlaylistsHandler.PDF))
+	mux.HandleFunc("POST /admin/playlists/{id}/items", protected(deps.Auth, deps.PlaylistsHandler.AddItem))
+	mux.HandleFunc("PUT /admin/playlists/{id}/items/{item}", protected(deps.Auth, deps.PlaylistsHandler.MoveItem))
+	mux.HandleFunc("DELETE /admin/playlists/{id}/items/{item}", protected(deps.Auth, deps.PlaylistsHandler.RemoveItem))
+	mux.HandleFunc("POST /admin/playlists/{id}/reorder", protected(deps.Auth, deps.PlaylistsHandler.Reorder))
 
 	mux.HandleFunc("GET /admin/gallery", protected(deps.Auth, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

@@ -1,0 +1,101 @@
+package templates
+
+import (
+	"strconv"
+
+	"github.com/tgustinak/poh-web/internal/db"
+	"github.com/tgustinak/poh-web/internal/playlists"
+)
+
+templ AdminSongs(rows []db.Song, csrf string) {
+	@AdminLayout("Skladby", "songs", csrf) {
+		@AdminPageHeader("Skladby", "Zoznam skladieb, z ktorých skladáš playlisty")
+		<div class="admin-card">
+			<h2 class="text-xl font-bold text-white">Pridať skladbu</h2>
+			<form id="song-create-form" method="POST" action="/admin/songs" hx-post="/admin/songs" hx-target="#song-list" hx-swap="innerHTML" class="mt-5 grid gap-4 sm:grid-cols-[1fr_9rem_auto] sm:items-end">
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<div>
+					<label class="admin-label" for="song-title">Názov</label>
+					<input id="song-title" name="title" type="text" required maxlength="200" placeholder="Názov skladby" class="admin-input"/>
+				</div>
+				<div>
+					<label class="admin-label" for="song-duration">Dĺžka (mm:ss)</label>
+					<input id="song-duration" name="duration" type="text" required pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="3:45" class="admin-input"/>
+				</div>
+				<div>
+					<button type="submit" class="admin-btn">Pridať</button>
+				</div>
+			</form>
+		</div>
+		<div id="song-list" class="mt-6">
+			@AdminSongList(rows)
+		</div>
+	}
+}
+
+templ AdminSongList(rows []db.Song) {
+	<div class="admin-card">
+		if len(rows) == 0 {
+			<p class="mt-3 text-sm text-white/50">Zatiaľ žiadne skladby. Pridaj prvú cez formulár vyššie.</p>
+		} else {
+			<p class="text-sm text-white/50">{ playlists.SongsLabel(len(rows)) }</p>
+			<div class="mt-3 overflow-x-auto">
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="text-left text-xs uppercase tracking-wider text-white/40">
+							<th class="pb-3 pr-4 font-semibold">Názov</th>
+							<th class="pb-3 pr-4 font-semibold">Dĺžka</th>
+							<th class="pb-3 font-semibold text-right">Akcie</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, s := range rows {
+							@AdminSongRow(s)
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</div>
+}
+
+templ AdminSongRow(s db.Song) {
+	<tr class="border-t border-white/10">
+		<td class="py-3 pr-4 font-semibold text-white">{ s.Title }</td>
+		<td class="py-3 pr-4 text-white/70 whitespace-nowrap">{ playlists.FormatDuration(s.DurationSeconds) }</td>
+		<td class="py-3">
+			<div class="flex justify-end gap-2">
+				<button type="button" class="admin-btn-row cursor-pointer" hx-get={ songURL(s.ID, "/edit") } hx-target="closest tr" hx-swap="outerHTML">Upraviť</button>
+				<button type="button" class="admin-btn-row-danger cursor-pointer" hx-delete={ songURL(s.ID, "") } hx-target="closest tr" hx-swap="delete" hx-confirm="Naozaj zmazať skladbu? Zmizne aj zo všetkých playlistov.">Zmazať</button>
+			</div>
+		</td>
+	</tr>
+}
+
+templ AdminSongEditRow(s db.Song, errMsg string) {
+	<tr class="border-t border-brand-400/40 bg-brand-400/[0.04]">
+		<td colspan="3" class="px-4 py-4">
+			if errMsg != "" {
+				<p role="alert" class="mb-3 text-sm font-semibold text-red-300">{ errMsg }</p>
+			}
+			<form hx-put={ songURL(s.ID, "") } hx-target="closest tr" hx-swap="outerHTML" class="grid gap-3 sm:grid-cols-[1fr_9rem]">
+				<div>
+					<label class="admin-label" for={ "edit-song-title-" + strconv.FormatInt(s.ID, 10) }>Názov</label>
+					<input id={ "edit-song-title-" + strconv.FormatInt(s.ID, 10) } name="title" type="text" required maxlength="200" value={ s.Title } class="admin-input"/>
+				</div>
+				<div>
+					<label class="admin-label" for={ "edit-song-duration-" + strconv.FormatInt(s.ID, 10) }>Dĺžka (mm:ss)</label>
+					<input id={ "edit-song-duration-" + strconv.FormatInt(s.ID, 10) } name="duration" type="text" required pattern="[0-9]{1,2}:[0-5][0-9]" value={ playlists.FormatDuration(s.DurationSeconds) } class="admin-input"/>
+				</div>
+				<div class="sm:col-span-2 flex gap-2">
+					<button type="submit" class="admin-btn-row cursor-pointer">Uložiť</button>
+					<button type="button" class="admin-btn-row cursor-pointer" hx-get={ songURL(s.ID, "") } hx-target="closest tr" hx-swap="outerHTML">Zrušiť</button>
+				</div>
+			</form>
+		</td>
+	</tr>
+}
+
+func songURL(id int64, suffix string) string {
+	return "/admin/songs/" + strconv.FormatInt(id, 10) + suffix
+}

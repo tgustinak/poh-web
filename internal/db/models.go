@@ -76,6 +76,23 @@ type OrganizerPhoto struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type Playlist struct {
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	GapSeconds  int64     `json:"gap_seconds"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type PlaylistItem struct {
+	ID         int64 `json:"id"`
+	PlaylistID int64 `json:"playlist_id"`
+	SongID     int64 `json:"song_id"`
+	IsExtra    int64 `json:"is_extra"`
+	Position   int64 `json:"position"`
+}
+
 type Session struct {
 	TokenHash string    `json:"token_hash"`
 	UserID    int64     `json:"user_id"`
@@ -91,6 +108,14 @@ type SocialLink struct {
 	Url         string    `json:"url"`
 	Position    int64     `json:"position"`
 	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type Song struct {
+	ID              int64     `json:"id"`
+	Title           string    `json:"title"`
+	DurationSeconds int64     `json:"duration_seconds"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type User struct {
