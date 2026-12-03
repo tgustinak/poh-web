@@ -87,16 +87,6 @@ func RenderPDF(w io.Writer, p Playlist) error {
 		y = pdf.GetY() + 2
 	}
 
-	if p.SongCount() > 0 {
-		pdf.SetFont(fontRegular, "", 12)
-		pdf.SetTextColor(110, 110, 110)
-		pdf.SetXY(marginX, y)
-		pdf.CellFormat(contentW, 6,
-			fmt.Sprintf("Očakávaná dĺžka %s  ·  %s", FormatTotal(p.ExpectedDuration().Total), SongsLabel(p.SongCount())),
-			"", 1, "C", false, 0, "")
-		y = pdf.GetY() + 2
-	}
-
 	pdf.SetTextColor(0, 0, 0)
 	y += 12
 
